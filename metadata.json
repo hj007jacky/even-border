@@ -1,0 +1,5 @@
+{
+  "name": "ERP Performance Dashboard",
+  "description": "A modern, graphical dashboard for an ERP system to visualize monthly performance metrics, track sales, and monitor key business indicators.",
+  "requestFramePermissions": []
+}
