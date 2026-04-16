@@ -45,7 +45,7 @@ interface NavItem {
 
 const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView }) => {
     const [isSidebarOpen, setSidebarOpen] = useState(true);
-    const [expandedMenus, setExpandedMenus] = useState<string[]>(['performance_root', 'financial_root', 'procurement_root']);
+    const [expandedMenus, setExpandedMenus] = useState<string[]>(['performance_root', 'financial_root', 'sales_root', 'procurement_root']);
 
     const navItems: NavItem[] = [
         {
@@ -70,11 +70,19 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView }) => {
             ]
         },
         {
+            id: 'sales_root',
+            name: '销售看板',
+            icon: <FinancialIcon className="w-6 h-6" />,
+            children: [
+                { id: 'sales_overview', name: '销售总览' },
+            ]
+        },
+        {
             id: 'operations_root',
             name: '运营看板',
             icon: <PerformanceIcon className="w-6 h-6" />,
             children: [
-                { id: 'operations_timeliness', name: '销售询价时效' },
+                { id: 'operations_timeliness', name: '运营时效看板' },
             ]
         },
         {

@@ -12,6 +12,40 @@ const MONTHS = [
 
 const QUARTERS = ['2025年Q1', '2025年Q2', '2025年Q3', '2025年Q4'];
 const SUPPLIER_FILTERS = ['全部', '特采供应商', '合格供应商'];
+const PURCHASE_CATEGORIES = [
+    '压铸',
+    '机加工-五金件',
+    '折弯-五金件',
+    '冲压-五金件',
+    '挤出',
+    '注塑-五金件',
+    '其他',
+    '辊压',
+    '浇铸',
+    '压制通用螺钉冷镦',
+    '机加工',
+    '冲压垫圈',
+    '通用螺母冷镦',
+    '线弹簧',
+    '注塑',
+    '精密机加工',
+    '异型冷镦',
+    '卡箍',
+    '硫化',
+    '冲压',
+    '绕制螺套',
+    '松不脱螺钉',
+    '绕制弹垫',
+    '棒材',
+    '线材',
+    '量具检具',
+    '锻打',
+    '工具',
+    '其他冷镦',
+    '橡胶挤出',
+    '折弯',
+    '轴承',
+];
 
 const BlockTimeFilter: React.FC<{ value: string; onChange: (v: string) => void; options?: string[] }> = ({ value, onChange, options = MONTHS }) => (
     <div className="relative inline-block">
@@ -33,6 +67,8 @@ const ProcurementQualityDashboard: React.FC = () => {
     const [timeEval, setTimeEval] = useState('2025年Q3');
     const [timeRisk, setTimeRisk] = useState('2025年9月');
     const [riskSupplierFilter, setRiskSupplierFilter] = useState('全部');
+    const [categoryFocus, setCategoryFocus] = useState('全部');
+    const [matrixCategoryFocus, setMatrixCategoryFocus] = useState('全部');
 
     const [lifecycleMode, setLifecycleMode] = useState<'total' | 'new'>('total');
     const [evalMode, setEvalMode] = useState<'total' | 'new'>('total');
@@ -43,14 +79,21 @@ const ProcurementQualityDashboard: React.FC = () => {
             const x = Math.min(95, Math.max(5, 30 + (Math.random() - 0.5) * 60 + (i % 5 === 0 ? 30 : 0)));
             const y = Math.min(95, Math.max(5, 40 + (Math.random() - 0.5) * 50 + (i % 8 === 0 ? 20 : 0)));
             const amount = Math.random() * 500 + 50;
+            const category = PURCHASE_CATEGORIES[(i * 7) % PURCHASE_CATEGORIES.length];
             return {
                 name: i < 10 ? ['永能','荣威','美硕','三友','中汇瑞德','欧姆龙','泰科','宏发','赛特勒','天波'][i] : `供应商${i+1}`,
                 x, 
                 y, 
-                amount
+                amount,
+                category
             };
         });
     }, []);
+
+    const filteredSupplierMatrixData = useMemo(() => {
+        if (matrixCategoryFocus === '全部') return supplierMatrixData;
+        return supplierMatrixData.filter((d) => d.category === matrixCategoryFocus);
+    }, [matrixCategoryFocus, supplierMatrixData]);
 
     // 1. 供应商生命周期
     const supplierLifecycleData = useMemo(() => {
@@ -144,6 +187,97 @@ const ProcurementQualityDashboard: React.FC = () => {
         }));
     };
 
+    const categoryPositionAll = useMemo(() => {
+        const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+        const riskFactor = (name: string) => {
+            const t = name;
+            if (['精密机加工', '量具检具', '轴承', '绕制螺套', '硫化', '浇铸', '异型冷镦'].includes(t)) return 0.9;
+            if (['机加工', '机加工-五金件', '压铸', '锻打', '工具', '卡箍', '松不脱螺钉'].includes(t)) return 0.7;
+            if (['注塑', '注塑-五金件', '挤出', '橡胶挤出', '折弯', '折弯-五金件', '冲压', '冲压-五金件', '冲压垫圈', '辊压', '线弹簧'].includes(t))
+                return 0.45;
+            if (['棒材', '线材', '通用螺母冷镦', '压制通用螺钉冷镦', '绕制弹垫', '其他冷镦'].includes(t)) return 0.3;
+            return 0.55;
+        };
+
+        const impactFactor = (name: string) => {
+            const t = name;
+            if (['精密机加工', '轴承', '量具检具'].includes(t)) return 0.95;
+            if (['机加工', '机加工-五金件', '压铸', '锻打', '注塑', '注塑-五金件'].includes(t)) return 0.75;
+            if (['冲压', '冲压-五金件', '折弯', '折弯-五金件', '挤出', '橡胶挤出', '硫化'].includes(t)) return 0.55;
+            if (['棒材', '线材', '通用螺母冷镦', '压制通用螺钉冷镦'].includes(t)) return 0.4;
+            return 0.5;
+        };
+
+        const base = PURCHASE_CATEGORIES.map((name) => {
+            const r = riskFactor(name);
+            const i = impactFactor(name);
+            const v = Math.random();
+            const materialCount = Math.round(20 + i * 140 + v * 90);
+            const purchaseAmount = Math.round((80 + i * 620 + v * 240) * 10) / 10;
+            const supplierCount = Math.round(clamp(2 + (1 - r) * 22 + (1 - v) * 4, 1, 30));
+            return { category: name, materialCount, purchaseAmount, supplierCount, _riskFactor: r };
+        });
+
+        const totalAmount = base.reduce((a, b) => a + b.purchaseAmount, 0) || 1;
+        const withShare = base.map((b) => ({ ...b, purchaseShare: (b.purchaseAmount / totalAmount) * 100 }));
+        const extent = (arr: number[]) => {
+            const min = Math.min(...arr);
+            const max = Math.max(...arr);
+            return { min, max: max === min ? min + 1 : max };
+        };
+        const norm = (v: number, min: number, max: number) => (v - min) / (max - min);
+
+        const materialExt = extent(withShare.map((d) => d.materialCount));
+        const amountExt = extent(withShare.map((d) => d.purchaseAmount));
+        const shareExt = extent(withShare.map((d) => d.purchaseShare));
+        const supplierExt = extent(withShare.map((d) => d.supplierCount));
+
+        const scored = withShare.map((d) => {
+            const materialN = norm(d.materialCount, materialExt.min, materialExt.max);
+            const amountN = norm(d.purchaseAmount, amountExt.min, amountExt.max);
+            const shareN = norm(d.purchaseShare, shareExt.min, shareExt.max);
+            const supplierN = norm(d.supplierCount, supplierExt.min, supplierExt.max);
+            const profitImpact = clamp((0.55 * amountN + 0.3 * shareN + 0.15 * materialN) * 100, 0, 100);
+            const supplyRisk = clamp((0.55 * (1 - supplierN) + 0.25 * materialN + 0.2 * d._riskFactor) * 100, 0, 100);
+            const quadrant =
+                profitImpact >= 50 && supplyRisk >= 50
+                    ? '战略型'
+                    : profitImpact >= 50 && supplyRisk < 50
+                    ? '杠杆型'
+                    : profitImpact < 50 && supplyRisk >= 50
+                    ? '瓶颈型'
+                    : '交易型';
+
+            const orderChangeRate = clamp((-18 + Math.random() * 42) * (0.75 + profitImpact / 200), -30, 30);
+            const newRatio = clamp(0.28 + orderChangeRate / 100 * 0.55 + (Math.random() - 0.5) * 0.2, 0.12, 0.85);
+            const orderTotal = Math.max(5, Math.round((6 + Math.random() * 180) * (0.8 + profitImpact / 140) * (0.7 + (100 - supplyRisk) / 200)));
+            const newOrders = Math.min(orderTotal, Math.max(0, Math.round(orderTotal * newRatio)));
+            const oldOrders = Math.max(0, orderTotal - newOrders);
+
+            return {
+                category: d.category,
+                supplyRisk: Number(supplyRisk.toFixed(1)),
+                profitImpact: Number(profitImpact.toFixed(1)),
+                quadrant,
+                materialCount: d.materialCount,
+                supplierCount: d.supplierCount,
+                purchaseAmount: Number(d.purchaseAmount.toFixed(1)),
+                purchaseShare: Number(d.purchaseShare.toFixed(2)),
+                orderTotal,
+                newOrders,
+                oldOrders,
+                orderChangeRate: Number(orderChangeRate.toFixed(1)),
+            };
+        });
+
+        return scored;
+    }, []);
+
+    const categoryPositionData = useMemo(() => {
+        if (categoryFocus === '全部') return categoryPositionAll;
+        return categoryPositionAll.filter((d) => d.category === categoryFocus);
+    }, [categoryFocus, categoryPositionAll]);
+
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
@@ -218,7 +352,7 @@ const ProcurementQualityDashboard: React.FC = () => {
             
             {/* 调整后的位置：供需关系矩阵 移动至此处 */}
             <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
-                <div className="flex justify-between items-start mb-10">
+                <div className="flex justify-between items-start mb-10 flex-wrap gap-3">
                     <div>
                         <h3 className="text-xl font-black text-gray-800 dark:text-gray-100 flex items-center gap-2">
                             <span className="w-1.5 h-6 bg-blue-600 rounded-full"></span>
@@ -226,7 +360,10 @@ const ProcurementQualityDashboard: React.FC = () => {
                         </h3>
                         <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-widest font-bold">Supplier Dependency Matrix</p>
                     </div>
-                    
+                    <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold text-gray-500">采购品类:</span>
+                        <BlockTimeFilter value={matrixCategoryFocus} onChange={setMatrixCategoryFocus} options={['全部', ...PURCHASE_CATEGORIES]} />
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-12 gap-2">
@@ -288,14 +425,16 @@ const ProcurementQualityDashboard: React.FC = () => {
                                                 return (
                                                     <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md px-3 py-2 border border-gray-200 rounded-xl shadow-xl text-[12px]">
                                                         <p className="font-black text-blue-600">{d.name}</p>
+                                                        <p className="text-[10px] font-bold text-gray-500 mt-0.5">{d.category}</p>
+                                                        <p className="text-[10px] text-gray-500 mt-1">采购金额: <span className="font-mono font-black text-gray-800 dark:text-gray-200">{Number(d.amount).toFixed(0)} 万</span></p>
                                                     </div>
                                                 );
                                             }
                                             return null;
                                         }}
                                     />
-                                    <Scatter name="供应商" data={supplierMatrixData}>
-                                        {supplierMatrixData.map((entry, index) => (
+                                    <Scatter name="供应商" data={filteredSupplierMatrixData}>
+                                        {filteredSupplierMatrixData.map((entry, index) => (
                                             <Cell 
                                                 key={`cell-${index}`} 
                                                 fill="#0369a1" 
@@ -318,6 +457,145 @@ const ProcurementQualityDashboard: React.FC = () => {
                                 </div>
                             </div>
                             <span className="text-[12px] font-black text-red-800">强</span>
+                        </div>
+                    </div>
+                    <div className="col-span-1"></div>
+                </div>
+            </div>
+
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
+                <div className="flex justify-between items-start mb-6 flex-wrap gap-3">
+                    <div>
+                        <h3 className="text-base font-bold text-gray-800 dark:text-gray-200">品类定位（四象限）</h3>
+                        <div className="mt-1 text-[10px] text-gray-400 space-y-0.5">
+                            <div>收益影响 = 55%采购金额 + 30%采购占比 + 15%物料数</div>
+                            <div>供应风险 = 55%(供应商数量越少越高) + 25%物料复杂度 + 20%品类风险系数</div>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold text-gray-500">采购品类:</span>
+                        <BlockTimeFilter value={categoryFocus} onChange={setCategoryFocus} options={['全部', ...PURCHASE_CATEGORIES]} />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-12 gap-2">
+                    <div className="col-span-1 flex flex-col justify-between py-6 items-center">
+                        <div className="text-[12px] font-black text-rose-600 flex flex-col items-center gap-1">
+                            <span className="text-xs">高</span>
+                            <div className="w-0.5 h-32 bg-gradient-to-b from-rose-500 to-rose-100"></div>
+                        </div>
+                        <div className="text-[12px] font-black text-rose-700 [writing-mode:vertical-rl] tracking-[0.5em] py-4">
+                            收益影响
+                        </div>
+                        <div className="text-[12px] font-black text-rose-300 flex flex-col items-center gap-1">
+                            <div className="w-0.5 h-16 bg-rose-50"></div>
+                            <span className="text-xs">低</span>
+                        </div>
+                    </div>
+
+                    <div className="col-span-10">
+                        <div className="h-[520px] border-b-2 border-l-2 border-gray-200 dark:border-gray-700 rounded-bl-xl overflow-hidden bg-white">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <ScatterChart margin={{ top: 18, right: 18, bottom: 18, left: 18 }}>
+                                    <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.08} />
+                                    <ReferenceArea x1={50} x2={100} y1={50} y2={100} fill="#fee2e2" fillOpacity={0.35} />
+                                    <ReferenceArea x1={0} x2={50} y1={50} y2={100} fill="#dbeafe" fillOpacity={0.35} />
+                                    <ReferenceArea x1={50} x2={100} y1={0} y2={50} fill="#e0e7ff" fillOpacity={0.25} />
+                                    <ReferenceArea x1={0} x2={50} y1={0} y2={50} fill="#fef3c7" fillOpacity={0.25} />
+                                    <ReferenceLine x={50} stroke="#cbd5e1" strokeWidth={2} />
+                                    <ReferenceLine y={50} stroke="#cbd5e1" strokeWidth={2} />
+                                    <XAxis type="number" dataKey="supplyRisk" domain={[0, 100]} reversed hide />
+                                    <YAxis type="number" dataKey="profitImpact" domain={[0, 100]} hide />
+                                    <ZAxis type="number" dataKey="purchaseAmount" range={[120, 520]} name="采购金额" unit="万" />
+                                    <Tooltip
+                                        cursor={{ strokeDasharray: '3 3', stroke: '#cbd5e1' }}
+                                        content={({ active, payload }) => {
+                                            if (!active || !payload?.length) return null;
+                                            const d = payload[0].payload as any;
+                                            return (
+                                                <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md p-3 border border-gray-200 dark:border-gray-600 rounded-xl shadow-xl text-[11px]">
+                                                    <div className="font-black text-gray-900 dark:text-white">{d.category}</div>
+                                                    <div className="text-[10px] text-gray-400 mt-0.5">{d.quadrant}</div>
+                                                    <div className="space-y-1.5 mt-2">
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            供应风险: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.supplyRisk}</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            收益影响: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.profitImpact}</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            物料数: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.materialCount}</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            供应商数: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.supplierCount}</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            采购金额: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.purchaseAmount} 万</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            采购占比: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.purchaseShare}%</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            订单环比: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.orderChangeRate >= 0 ? '+' : ''}{d.orderChangeRate}%</span>
+                                                        </div>
+                                                        <div className="flex justify-between gap-4 text-gray-500">
+                                                            新/老订单: <span className="font-mono font-bold text-gray-800 dark:text-gray-200">{d.newOrders}/{d.oldOrders}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        }}
+                                    />
+                                    <Scatter data={categoryPositionData}>
+                                        {categoryPositionData.map((entry: any, index: number) => {
+                                            const fill =
+                                                entry.quadrant === '战略型'
+                                                    ? '#ef4444'
+                                                    : entry.quadrant === '杠杆型'
+                                                    ? '#3b82f6'
+                                                    : entry.quadrant === '瓶颈型'
+                                                    ? '#6366f1'
+                                                    : '#f59e0b';
+                                            const stroke =
+                                                entry.quadrant === '战略型'
+                                                    ? '#b91c1c'
+                                                    : entry.quadrant === '杠杆型'
+                                                    ? '#1d4ed8'
+                                                    : entry.quadrant === '瓶颈型'
+                                                    ? '#4338ca'
+                                                    : '#b45309';
+                                            return <Cell key={`cat-${index}`} fill={fill} fillOpacity={0.75} stroke={stroke} strokeWidth={1} />;
+                                        })}
+                                        <LabelList dataKey="category" position="top" style={{ fontSize: '10px', fill: '#0f172a', fontWeight: 900 }} />
+                                    </Scatter>
+                                </ScatterChart>
+                            </ResponsiveContainer>
+                        </div>
+
+                        <div className="flex justify-between mt-4 px-2 items-center">
+                            <span className="text-[12px] font-black text-slate-800">高</span>
+                            <div className="flex-1 mx-6 h-0.5 bg-gradient-to-r from-slate-800 via-slate-300 to-slate-100 relative">
+                                <div className="absolute right-0 -top-1 w-2 h-2 border-t-2 border-r-2 border-slate-200 rotate-45"></div>
+                                <div className="absolute inset-0 flex justify-center -top-6">
+                                    <span className="text-[12px] font-black text-slate-700 tracking-[0.6em] uppercase">供应风险（左高右低）</span>
+                                </div>
+                            </div>
+                            <span className="text-[12px] font-black text-slate-400">低</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 mt-5 text-[10px] font-black">
+                            <div className="flex items-center gap-2">
+                                <span className="inline-block w-3 h-3 rounded-sm bg-red-500"></span> 战略型（高收益 / 高风险）
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className="inline-block w-3 h-3 rounded-sm bg-blue-500"></span> 杠杆型（高收益 / 低风险）
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className="inline-block w-3 h-3 rounded-sm bg-indigo-500"></span> 瓶颈型（低收益 / 高风险）
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className="inline-block w-3 h-3 rounded-sm bg-amber-500"></span> 交易型（低收益 / 低风险）
+                            </div>
                         </div>
                     </div>
                     <div className="col-span-1"></div>

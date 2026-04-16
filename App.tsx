@@ -32,6 +32,7 @@ import ProcurementCostDashboard from './components/ProcurementCostDashboard';
 import ProductDashboard from './components/ProductDashboard';
 import OpportunityManagementModification from './components/OpportunityManagementModification';
 import OperationsTimelinessDashboard from './components/OperationsTimelinessDashboard';
+import SalesDashboard from './components/SalesDashboard';
 
 import PerformanceAssessmentSystem from './components/PerformanceAssessmentSystem';
 import {
@@ -87,6 +88,7 @@ const App: React.FC = () => {
 
             {currentView === 'product_overview' && <ProductDashboard />}
             {currentView === 'opportunity_management_modification' && <OpportunityManagementModification />}
+            {currentView === 'sales_overview' && <SalesDashboard />}
 
             {currentView === 'financial_procurement' && (
                 <>
